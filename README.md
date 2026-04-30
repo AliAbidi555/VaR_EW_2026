@@ -1,6 +1,6 @@
 # VaR & Expected Shortfall Engine
 
-Three VaR methodologies (Historical Simulation, Variance-Covariance, Monte Carlo) plus Expected Shortfall and regulatory backtests, in production-grade Python.
+Three VaR methodologies (Historical Simulation, Variance-Covariance, Monte Carlo) plus Expected Shortfall and regulatory backtests, in production-grade Python. Includes a method-robustness sweep that backtests each model across portfolios spanning 0% → 100% equity exposure.
 
 ## Quick start
 
@@ -9,7 +9,14 @@ pip install -r requirements.txt
 jupyter notebook notebook.ipynb
 ```
 
-Then run all cells. The notebook downloads ~5 years of price data via `yfinance`, builds a credit-union-style treasury portfolio (~90% Canadian fixed income, 10% equity, all TSX-listed), computes VaR/ES under each method, and runs Kupiec POF + Christoffersen CC backtests with overlay charts.
+Then run all cells. The notebook downloads ~5 years of daily price data via `yfinance`, builds an equity-tilted balanced portfolio (30% Canadian equity / 50% US equity (CAD-unhedged) / 20% Canadian fixed income), computes VaR/ES under each method, runs Kupiec POF + Christoffersen CC backtests, and finishes with a sweep comparing all three methods across six allocation profiles.
+
+To regenerate the chart pack from the command line:
+
+```bash
+python scripts/generate_visualizations.py   # single-portfolio chart pack
+python scripts/sweep_equity_mix.py          # method × allocation sweep
+```
 
 ## Repo layout
 
@@ -17,9 +24,14 @@ Then run all cells. The notebook downloads ~5 years of price data via `yfinance`
 var_engine/
 ├── data.py          # yfinance ingestion, portfolio construction, log-returns
 ├── var_models.py    # historical / parametric (incl. EWMA) / Monte Carlo VaR + ES
-└── backtest.py      # rolling VaR series, Kupiec POF, Christoffersen CC
+├── backtest.py      # rolling VaR series, Kupiec POF, Christoffersen CC
+└── sweep.py         # equity-mix sweep across portfolios and methods
 tests/
-└── test_var_models.py  # validates each method against a known normal distribution
+└── test_var_models.py   # validates each method against a known normal distribution
+scripts/
+├── generate_visualizations.py   # single-portfolio chart pack
+└── sweep_equity_mix.py          # method × allocation comparison charts
+visualizations/      # PNG outputs and sweep_results.csv
 notebook.ipynb       # primary interactive interface
 ```
 
@@ -40,61 +52,102 @@ All VaR functions accept `confidence_level` (default 0.99) and `horizon` (defaul
 
 Both report LR statistics and p-values; the rolling backtest in the notebook plots actual P&L vs. forecast VaR with exceedance markers.
 
-## Results
+## Results — default portfolio
 
-Pipeline run against the default credit-union treasury portfolio (60% VAB.TO / 20% XCB.TO / 10% XGB.TO / 10% XIU.TO) over **2021-04-30 → 2026-04-30** (1,255 trading days). Charts in [`visualizations/`](visualizations/), regenerable via `python scripts/generate_visualizations.py`.
+Pipeline run against the default equity-tilted balanced portfolio (30% XIU.TO / 50% VFV.TO / 20% VAB.TO) over **2021-04-30 → 2026-04-30** (1,255 trading days). The US equity sleeve uses VFV.TO (Vanguard's CAD-listed S&P 500 ETF, unhedged), so all returns are in CAD and USD/CAD FX is naturally embedded. Charts in [`visualizations/`](visualizations/), regenerable via `python scripts/generate_visualizations.py`.
 
 ### Per-asset, annualised
 
 | Asset | Mean | Vol | Notes |
 |---|---|---|---|
-| VAB.TO (aggregate bond) | 0.60% | 6.55% | Vol nearly double the pre-2022 norm |
-| XCB.TO (corporate bond) | 2.21% | 5.64% | Best risk-adjusted bond return — credit spread + shorter duration |
-| XGB.TO (government bond) | 0.09% | 6.89% | Five years of GoC bonds for ~zero return |
-| XIU.TO (S&P/TSX 60) | 14.05% | 12.76% | TSX 60 calmer than the S&P 500 (~18-20% over the same period) |
+| XIU.TO (S&P/TSX 60) | 14.05% | 12.76% | Canadian large-cap; structurally calmer than the S&P 500 |
+| VFV.TO (S&P 500 in CAD) | 14.13% | 14.93% | US large-cap; vol elevated by USD/CAD FX |
+| VAB.TO (Canadian aggregate bond) | 0.58% | 6.55% | Bond vol nearly double the pre-2022 norm |
 
-Worst portfolio day **−1.33% (2022-06-13)**, best day **+2.16% (2022-11-10)** — both inside the BoC hiking cycle. See [`visualizations/02_asset_return_vs_vol.png`](visualizations/02_asset_return_vs_vol.png) and [`04_portfolio_returns.png`](visualizations/04_portfolio_returns.png).
+### Portfolio statistics
 
-### Correlations — the textbook hedge has weakened
+| Metric | Value |
+|---|---|
+| Annualised return | 11.39% |
+| Annualised volatility | 10.76% |
+| Sharpe (zero rf) | 1.06 |
+| Skewness | −0.27 |
+| Excess kurtosis | **6.47** (very fat tails) |
+| Cumulative 5-year return | +71.27% |
+| Worst day | −4.55% (2025-04-03, post-tariff-announcement) |
+| Best day | +5.44% (2025-04-09, 90-day pause rally) |
 
-| | VAB | XCB | XGB | XIU |
-|---|---|---|---|---|
-| **VAB** | 1.00 | 0.90 | 0.97 | 0.16 |
-| **XCB** | 0.90 | 1.00 | 0.89 | 0.21 |
-| **XGB** | 0.97 | 0.89 | 1.00 | 0.15 |
-| **XIU** | 0.16 | 0.21 | 0.15 | 1.00 |
+### Correlations
 
-Bonds and Canadian equities are **positively correlated (+0.15 to +0.21)**, not the textbook negative. In a rate-shock regime both legs fall together. See [`03_correlation_heatmap.png`](visualizations/03_correlation_heatmap.png).
+| | XIU | VFV | VAB |
+|---|---|---|---|
+| **XIU** | 1.00 | 0.69 | 0.16 |
+| **VFV** | 0.69 | 1.00 | 0.12 |
+| **VAB** | 0.16 | 0.12 | 1.00 |
+
+TSX 60 vs S&P 500 = **0.69** — strong but far from 1.0; sector composition and FX dynamics differ. Bonds vs equities = **+0.12 to +0.16** — positive, not the textbook negative. The diversification benefit pre-COVID 60/40 calibrations assumed has materially weakened in the post-2022 rate-shock regime.
 
 ### VaR / ES at the latest date (99%, 1-day)
 
 | Method | VaR | ES |
 |---|---|---|
-| Historical Simulation | 0.91% | 1.07% |
-| Parametric (Normal) | 0.87% | 1.00% |
-| Parametric EWMA (λ=0.94) | 0.78% | 0.90% |
-| Monte Carlo (20k sims) | 0.86% | 1.00% |
+| Historical Simulation | **1.77%** | **2.51%** |
+| Parametric (Normal) | 1.53% | 1.76% |
+| Parametric EWMA (λ=0.94) | 1.50% | 1.72% |
+| Monte Carlo (20k sims) | 1.55% | 1.76% |
 
-EWMA reads the lowest because recent volatility has receded since 2022. See [`05_var_es_comparison.png`](visualizations/05_var_es_comparison.png) and [`06_return_distribution_with_var.png`](visualizations/06_return_distribution_with_var.png).
+The 75 bps gap between historical and parametric ES is the **fat-tail signature** — under normality, the average loss in the tail is much smaller than what actually happened.
 
 ### Rolling backtest (1,004 out-of-sample days, 2022-05 → 2026-04)
 
 | Method | Breaches | Expected | Rate | Kupiec p | Christoffersen CC p | Verdict |
 |---|---|---|---|---|---|---|
-| Historical | 11 | 10.0 | 1.10% | 0.764 | 0.846 | **Pass** |
-| Parametric | 12 | 10.0 | 1.20% | 0.546 | 0.721 | **Pass** |
-| Parametric EWMA | 17 | 10.0 | 1.69% | **0.045** | 0.076 | Rejects Kupiec at 5% |
+| Historical | 18 | 10.0 | 1.79% | 0.023 | 0.009 | **Reject** |
+| Parametric | 22 | 10.0 | 2.19% | 0.001 | 0.000 | **Reject (badly)** |
+| Parametric EWMA | 17 | 10.0 | 1.69% | 0.045 | 0.013 | **Reject** |
+
+All three methods reject at the 5% level on this equity-heavy portfolio. The independence test fails as well — breaches **cluster** in time (the April 2025 tariff cluster is the largest single contributor).
 
 See [`07_rolling_var_backtest.png`](visualizations/07_rolling_var_backtest.png), [`08_ewma_volatility.png`](visualizations/08_ewma_volatility.png), and [`09_backtest_summary.png`](visualizations/09_backtest_summary.png).
 
-### Key findings about the Canadian markets
+## Results — method robustness across allocations
 
-1. **The post-COVID bond shock dominates the data.** Canadian aggregate bond vol came in at 6.5% annualised — roughly double the pre-2022 norm. Both the worst and best portfolio days sit inside the 2022 BoC hiking cycle (March 2022 – April 2023, 0.25% → 4.50%).
+The sweep backtests all three methods (Historical, Parametric, Parametric EWMA) across six portfolios spanning 0% → 100% equity. The equity sleeve splits 40% Canadian (XIU.TO) / 60% US (VFV.TO); the remainder goes to VAB.TO. 18 backtests in total. Run with `python scripts/sweep_equity_mix.py` or via the notebook's section 10.
 
-2. **Bond-equity correlation flipped positive.** With correlation +0.15 to +0.21 in this sample (vs. the textbook −0.2 to −0.3), the diversification benefit credit unions traditionally rely on is materially smaller than legacy 60/40 calibrations assume.
+### Breach counts (expected = 10)
 
-3. **Corporate bonds beat governments — with less volatility.** XCB returned 2.21% / 5.64% vol vs. XGB's 0.09% / 6.89% vol. Shorter average duration and the credit spread cushion explain the gap.
+| Profile (Equity %) | Historical | Parametric | EWMA |
+|---|---|---|---|
+| Conservative (0%) | 10 | 11 | 14 |
+| Income (20%) | 14 | 16 | 22 |
+| Moderate (40%) | 13 | 18 | 21 |
+| Balanced (60%) | 13 | 21 | 22 |
+| Growth (80%) | 18 | 22 | 17 |
+| Aggressive (100%) | 15 | 23 | 19 |
 
-4. **TSX 60 is structurally calmer than the S&P 500.** 12.8% annualised vol vs. ~18-20% on US large-caps over the same window — a function of TSX's heavy tilt toward financials, energy, and materials.
+### Kupiec POF p-values (above 0.05 = passes at 5%)
 
-5. **EWMA fails Kupiec backtesting.** EWMA cuts σ aggressively as recent vol drops, so when episodic shocks land it under-forecasts risk: 17 breaches against 10 expected, p = 0.045. The static parametric and historical methods are better calibrated to the post-2022 regime. The independence test is fine in all three models — breaches scatter, they don't cluster.
+| Profile | Historical | Parametric | EWMA |
+|---|---|---|---|
+| Conservative | **0.990** | **0.764** | 0.236 |
+| Income | 0.236 | 0.082 | **0.001** |
+| Moderate | 0.369 | **0.023** | **0.002** |
+| Balanced | 0.369 | **0.002** | **0.001** |
+| Growth | **0.023** | **0.001** | **0.045** |
+| Aggressive | 0.143 | **0.000** | **0.011** |
+
+(Bold = rejects null; model fails the test.) See [`10_sweep_breach_counts.png`](visualizations/10_sweep_breach_counts.png) and [`11_sweep_pvalue_heatmap.png`](visualizations/11_sweep_pvalue_heatmap.png).
+
+## Key findings
+
+1. **Method robustness ranking depends on the portfolio.** Historical Simulation degrades most gracefully as equity weight rises — it still passes Kupiec at 100% equity (p=0.143). Parametric (Normal) degrades fastest, with p < 0.001 once equity weight crosses 40%.
+
+2. **EWMA is regime-fragile.** It under-reserves in calm bond regimes (Income, p=0.001) *and* in equity-heavy regimes (Growth, p=0.045). The same responsiveness that lets it adapt to vol regimes leaves it caught out by episodic shocks. The static methods are more stable across the allocation spectrum.
+
+3. **Fat tails dominate equity-heavy portfolios.** Excess kurtosis on the default portfolio is 6.47 — substantially heavier than a normal distribution. The historical-vs-parametric ES gap (2.51% vs 1.76%) is the dollar cost of assuming normality on equity-heavy data. Phase-2 enhancements would replace the normal assumption with Student-t, EVT for the tail, or GARCH-family volatility.
+
+4. **Bond-equity correlation has flipped positive.** Bonds vs Canadian equities = +0.16; bonds vs US equities = +0.12. In a rate-shock regime, both legs fall together. Diversification benefits in balanced portfolios calibrated on pre-COVID assumptions are smaller than the legacy 60/40 framework implies.
+
+5. **TSX 60 is structurally calmer than the S&P 500.** XIU.TO at 12.76% annualised vol vs VFV.TO at 14.93% (the latter inflated by USD/CAD FX). Different sector composition: TSX is heavy in financials, energy, and materials; S&P 500 is tech-heavy and structurally more volatile.
+
+6. **The dominant event in the data is now 2025, not 2022.** For the equity-tilted portfolio, the worst and best days are both inside the April 2025 tariff cycle (2025-04-03 down 4.55%, 2025-04-09 up 5.44%). The 2022 BoC hiking cycle, which dominated the bond-heavy portfolio, doesn't make the top moves once equity exposure is meaningful.

@@ -64,7 +64,7 @@ def portfolio_returns(
 
     Note: log-returns are not strictly additive across assets (they're additive
     across time). For small daily moves this is a standard approximation used
-    throughout the FRM market-risk literature; for larger moves consider
+    throughout the market-risk literature; for larger moves consider
     converting to simple returns first.
     """
     w = pd.Series(weights, dtype=float)
