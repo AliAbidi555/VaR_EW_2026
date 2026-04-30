@@ -10,15 +10,14 @@ from typing import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-# Credit-union-style treasury portfolio: ~90% Canadian fixed income, 10% equity.
-# Mirrors the kind of investment book held by a Canadian credit union under
-# BCFSA / OSFI capital and liquidity guidance — high-grade CAD fixed income
-# dominates, with a small strategic equity holding. All TSX-listed, all CAD.
+# Equity-tilted balanced portfolio: 30% Canadian equity, 50% US equity, 20% CAD fixed income.
+# All tickers are TSX-listed and CAD-denominated, so returns are internally consistent
+# in CAD. The US equity sleeve uses VFV.TO (unhedged) so USD/CAD FX exposure is included
+# — i.e. the returns reflect what a Canadian investor actually experiences in their account.
 DEFAULT_PORTFOLIO: dict[str, float] = {
-    "VAB.TO": 0.60,   # Vanguard Canadian Aggregate Bond Index ETF (broad fixed income)
-    "XCB.TO": 0.20,   # iShares Canadian Corporate Bond Index ETF (credit spread)
-    "XGB.TO": 0.10,   # iShares Canadian Government Bond Index ETF (duration)
-    "XIU.TO": 0.10,   # iShares S&P/TSX 60 (Canadian large-cap equity)
+    "XIU.TO": 0.30,   # iShares S&P/TSX 60 (Canadian large-cap equity)
+    "VFV.TO": 0.50,   # Vanguard S&P 500 Index ETF, CAD-unhedged (US equity + FX)
+    "VAB.TO": 0.20,   # Vanguard Canadian Aggregate Bond Index ETF (CAD fixed income)
 }
 
 
