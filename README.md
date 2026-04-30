@@ -1,6 +1,6 @@
 # VaR & Expected Shortfall Engine
 
-Three VaR methodologies (Historical Simulation, Variance-Covariance, Monte Carlo) plus Expected Shortfall and regulatory backtests, in production-grade Python. The first of three FRM Part 1 portfolio projects.
+Three VaR methodologies (Historical Simulation, Variance-Covariance, Monte Carlo) plus Expected Shortfall and regulatory backtests, in production-grade Python.
 
 ## Quick start
 

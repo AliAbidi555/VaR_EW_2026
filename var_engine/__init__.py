@@ -20,13 +20,21 @@ from var_engine.backtest import (
     kupiec_pof_test,
     rolling_var,
 )
+from var_engine.sweep import (
+    METHODS,
+    PROFILES,
+    equity_mix_sweep,
+)
 
 __all__ = [
     "DEFAULT_PORTFOLIO",
+    "METHODS",
+    "PROFILES",
     "VaRResult",
     "build_portfolio_returns",
     "christoffersen_cc_test",
     "compute_log_returns",
+    "equity_mix_sweep",
     "ewma_volatility",
     "fetch_prices",
     "historical_var_es",
