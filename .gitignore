@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.pytest_cache/
+.venv/
+venv/
+env/
+.env
+
+# Notebook outputs are kept (the notebook IS the deliverable interface),
+# but uncomment the next line if you'd rather strip them from version control:
+# notebook.ipynb
+
+# Cached data
+data/cache/
+*.parquet
+*.feather
